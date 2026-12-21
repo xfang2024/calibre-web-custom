@@ -1,0 +1,8 @@
+.git
+.gitignore
+.dockerignore
+README.md
+LICENSE
+docker-compose.example.yml
+**/__pycache__
+**/*.pyc

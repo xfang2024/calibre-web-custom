@@ -1,0 +1,204 @@
+{% extends "layout.html" %}
+{% block header %}
+<style>
+  .branding-panel {
+    margin-top: 2rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px;
+    background: rgba(21, 30, 38, .55);
+  }
+  .branding-panel .settings-section-header {
+    margin-top: 0;
+  }
+  .branding-intro {
+    max-width: 780px;
+    opacity: .85;
+  }
+  .branding-preview-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin: 1rem 0 1.25rem;
+  }
+  .branding-preview-card {
+    flex: 1 1 260px;
+    min-width: 240px;
+  }
+  .branding-preview-label {
+    font-size: .85rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    opacity: .65;
+    margin-bottom: .5rem;
+  }
+  .branding-preview-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 140px;
+    padding: 1rem;
+    border: 1px dashed rgba(255, 255, 255, .2);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, .25);
+  }
+  .branding-preview-login {
+    flex-direction: column;
+    gap: .6rem;
+  }
+  .branding-preview-logo {
+    max-width: 200px;
+    max-height: 84px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
+  .branding-preview-default {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+  }
+  .branding-preview-nav {
+    flex-direction: row;
+    gap: .6rem;
+    flex-wrap: wrap;
+  }
+  .branding-preview-nav-logo {
+    height: 32px;
+    width: auto;
+    max-width: 160px;
+    object-fit: contain;
+  }
+  .branding-preview-nav-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  .branding-preview-hidden {
+    opacity: .6;
+    font-style: italic;
+  }
+  .branding-meta {
+    margin: 0;
+    font-size: .9rem;
+    opacity: .8;
+  }
+  .branding-panel .checkbox {
+    margin-top: .6rem;
+    margin-bottom: .6rem;
+  }
+  .branding-panel .help-block {
+    opacity: .75;
+  }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="discover">
+  <h2>{{ title }}</h2>
+  <p class="branding-intro">
+    {{ _('Customise the logo shown on the login page, the navigation bar and the browser favicon. Uploaded files are stored in the persistent config directory, so they survive container updates.') }}
+  </p>
+
+  <div class="branding-panel">
+    <h4 class="settings-section-header">{{ _('Current Logo') }}</h4>
+    <div class="branding-preview-grid">
+      <div class="branding-preview-card">
+        <div class="branding-preview-label">{{ _('Login Page') }}</div>
+        <div class="branding-preview-box branding-preview-login">
+          {% if branding_ctx.show_in_login %}
+            {% if branding_ctx.has_custom_logo %}
+            <img src="{{ branding_ctx.logo_url }}" alt="Logo" class="branding-preview-logo">
+            {% else %}
+            <img src="{{ url_for('static', filename='img/cwa-logo-round.svg') }}" alt="Logo" class="branding-preview-default">
+            {% endif %}
+            <span>{{ config.config_calibre_web_title }}</span>
+          {% else %}
+            <span class="branding-preview-hidden">{{ _('Logo hidden on login page') }}</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="branding-preview-card">
+        <div class="branding-preview-label">{{ _('Navigation Bar') }}</div>
+        <div class="branding-preview-box branding-preview-nav">
+          {% if branding_ctx.has_custom_logo and branding_ctx.show_in_navbar %}
+          <img src="{{ branding_ctx.logo_url }}" alt="Logo" class="branding-preview-nav-logo">
+          {% endif %}
+          {% if not (branding_ctx.has_custom_logo and branding_ctx.show_in_navbar) or branding_ctx.show_navbar_title %}
+          <span class="branding-preview-nav-title">{{ config.config_calibre_web_title }}</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <p class="branding-meta">
+      {% if branding_ctx.has_custom_logo %}
+        {{ _('Status: custom logo active') }} ({{ branding_ctx.logo_ext|upper }})
+      {% else %}
+        {{ _('Status: using the built-in default logo') }}
+      {% endif %}
+      &middot; {{ _('Storage directory') }}: <code>{{ branding_dir }}</code>
+    </p>
+  </div>
+
+  <div class="branding-panel">
+    <h4 class="settings-section-header">{{ _('Upload Custom Logo') }}</h4>
+    <form action="{{ url_for('branding.upload_logo') }}" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label for="logo">{{ _('Logo file') }}</label>
+        <input type="file" id="logo" name="logo" class="form-control"
+               accept=".svg,.png,.jpg,.jpeg,.webp,.gif,.ico,image/svg+xml,image/png,image/jpeg,image/webp,image/gif,image/x-icon" required>
+        <p class="help-block">
+          {{ _('Supported formats') }}: {{ allowed_extensions|map('upper')|join(', ') }}.
+          {{ _('Maximum size') }}: {{ max_logo_mb }} MB.
+          {{ _('Recommended: a square PNG/SVG (at least 128x128) or a wide SVG/PNG with transparent background for the navigation bar.') }}
+        </p>
+      </div>
+      <button type="submit" class="btn btn-primary">{{ _('Upload Logo') }}</button>
+    </form>
+  </div>
+
+  <div class="branding-panel">
+    <h4 class="settings-section-header">{{ _('Display Settings') }}</h4>
+    <form action="{{ url_for('branding.save_branding_settings') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="show_in_login" {% if branding_ctx.show_in_login %}checked{% endif %}>
+          {{ _('Show logo on the login page') }} ({{ _('when no custom logo is uploaded, the default logo is shown') }})
+        </label>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="show_in_navbar" {% if branding_ctx.show_in_navbar %}checked{% endif %}>
+          {{ _('Show the custom logo in the navigation bar') }}
+        </label>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="show_navbar_title" {% if branding_ctx.show_navbar_title %}checked{% endif %}>
+          {{ _('Also show the site title next to the navigation bar logo') }}
+        </label>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="show_in_favicon" {% if branding_ctx.show_in_favicon %}checked{% endif %}>
+          {{ _('Use the custom logo as the browser favicon') }}
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary submit">{{ _('Save Settings') }}</button>
+    </form>
+  </div>
+
+  {% if branding_ctx.has_custom_logo %}
+  <div class="branding-panel">
+    <h4 class="settings-section-header">{{ _('Remove Custom Logo') }}</h4>
+    <p class="help-block">{{ _('Deletes the uploaded logo and restores the built-in default logo.') }}</p>
+    <form action="{{ url_for('branding.remove_logo') }}" method="post"
+          onsubmit="return confirm('{{ _('Remove the custom logo?') }}');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger">{{ _('Remove Custom Logo') }}</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

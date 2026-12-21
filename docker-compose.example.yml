@@ -1,0 +1,25 @@
+# Example deployment for the custom Calibre-Web Automated image.
+# Adjust the host paths to match your setup.
+services:
+  calibre-web:
+    image: registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding1
+    # Or build locally from this repository:
+    # build: .
+    # image: calibre-web-custom:v4.0.8-branding1
+    container_name: calibre-web
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Asia/Shanghai
+      - OAUTHLIB_RELAX_TOKEN_SCOPE=1
+      # Do NOT set DOCKER_MODS=linuxserver/mods:universal-calibre here;
+      # this image already provides the Calibre CLI symlinks in /usr/bin.
+    volumes:
+      - /path/to/calibre/config:/config
+      - /path/to/calibre/library:/calibre-library
+      - /path/to/calibre/ingest:/cwa-book-ingest
+      # Optional metadata provider override:
+      # - /path/to/calibre/metadata_provider:/app/calibre-web-automated/cps/metadata_provider
+    ports:
+      - "8083:8083"
+    restart: unless-stopped

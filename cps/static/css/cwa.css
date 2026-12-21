@@ -1,0 +1,82 @@
+/* Truncates a books description if if spans more than 8 lines */
+dd.meta_description {
+    display: -webkit-box;
+    -webkit-line-clamp: 15;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+body.admin h2 {
+    font-size: 28px !important;
+    font-weight: bold !important;
+    margin-bottom: 30px !important;
+}
+
+/* Fix z-index issues with specific elements that show through modals */
+body.modal-open .book-meta > .author > a:first-of-type:before,
+body.modal-open div.tags > p > span.glyphicon.glyphicon-tags,
+body.modal-open #remove-from-shelves + .identifiers,
+body.modal-open #remove-from-shelves + .languages, 
+body.modal-open #remove-from-shelves + .publishers,
+body.modal-open #remove-from-shelves + .publishing-date,
+body.modal-open #remove-from-shelves + .tags {
+    z-index: -1 !important;
+}
+/* Dim and indicate globally disabled metadata providers in modal */
+.provider-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.provider-disabled .glyphicon-ok {
+  display: none;
+}
+
+/* Target only specific selectpicker dropdowns (Tags and other form elements) */
+
+/* #include_serie + .btn-group .dropdown-menu,
+#exclude_serie + .btn-group .dropdown-menu,
+#include_shelf + .btn-group .dropdown-menu,
+#exclude_shelf + .btn-group .dropdown-menu,
+#include_language + .btn-group .dropdown-menu,
+#exclude_language + .btn-group .dropdown-menu,
+#include_extension + .btn-group .dropdown-menu,
+#exclude_extension + .btn-group .dropdown-menu, */
+#include_tag + .btn-group .dropdown-menu,
+#exclude_tag + .btn-group .dropdown-menu {
+    max-width: 40vw;
+}
+
+/* ---------------------------------------------------------------------------
+ * Custom logo / branding (see cps/custom_branding.py, /admin/branding)
+ * ------------------------------------------------------------------------- */
+.navbar-brand.navbar-brand-custom {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    line-height: 1.1;
+}
+
+.navbar-brand-logo {
+    display: block;
+    height: 36px;
+    width: auto;
+    max-width: 180px;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+.navbar-brand-text {
+    display: inline-block;
+}
+
+html body.login .cwa-login-logo.cwa-login-logo-custom {
+    width: auto;
+    height: auto;
+    max-width: 220px;
+    max-height: 96px;
+    border-radius: 10px;
+    object-fit: contain;
+    box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .55);
+}
