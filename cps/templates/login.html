@@ -18,6 +18,23 @@
       <p>{{ _('Sign in to your library') }}</p>
     </div>
 
+    {% set announcement = site_announcement if site_announcement is defined and site_announcement else {} %}
+    {% if announcement.get('enabled') and announcement.get('show_on_login', True) and (announcement.get('title') or announcement.get('message')) %}
+    <div class="cwa-announcement cwa-announcement-login cwa-announcement-{{ announcement.get('style', 'info') }}"
+         role="status" data-cwa-announcement
+         data-storage-key="cwa-announcement-login-v{{ announcement.get('version', 0) }}"
+         data-dismissible="{{ 'true' if announcement.get('dismissible', True) else 'false' }}">
+      <div class="cwa-announcement-inner">
+        {% if announcement.get('title') %}<div class="cwa-announcement-title">{{ announcement.get('title') }}</div>{% endif %}
+        {% if announcement.get('message') %}<div class="cwa-announcement-message">{{ announcement.get('message') }}</div>{% endif %}
+      </div>
+      {% if announcement.get('dismissible', True) %}
+      <button type="button" class="cwa-announcement-close" data-cwa-announcement-close
+              aria-label="{{ _('Dismiss announcement') }}" title="{{ _('Dismiss') }}">&times;</button>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {% if error %}
     <div class="cwa-login-alert cwa-login-alert-error" role="alert">{{ error }}</div>
     {% endif %}

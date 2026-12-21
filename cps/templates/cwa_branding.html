@@ -89,6 +89,19 @@
   .branding-panel .help-block {
     opacity: .75;
   }
+  .branding-panel textarea.branding-announcement-message {
+    min-height: 120px;
+    resize: vertical;
+  }
+  .branding-announcement-preview {
+    margin: 14px 0 18px;
+  }
+  .branding-announcement-preview .cwa-announcement {
+    border-radius: 8px;
+  }
+  .branding-announcement-remove {
+    margin-top: 1rem;
+  }
 </style>
 {% endblock %}
 
@@ -187,6 +200,99 @@
       </div>
       <button type="submit" class="btn btn-primary submit">{{ _('Save Settings') }}</button>
     </form>
+  </div>
+
+  <div class="branding-panel">
+    <h4 class="settings-section-header">{{ _('Announcement Bar') }}</h4>
+    <p class="help-block">
+      {{ _('Show an announcement on the login page and/or pinned at the top of pages after users sign in. Text is displayed as plain text (HTML is not interpreted); line breaks are preserved.') }}
+    </p>
+
+    {% if announcement_ctx.visible %}
+    <div class="branding-announcement-preview">
+      <div class="branding-preview-label">{{ _('Preview') }}</div>
+      <div class="cwa-announcement cwa-announcement-{{ announcement_ctx.style }}" role="status">
+        <div class="cwa-announcement-inner">
+          {% if announcement_ctx.title %}<div class="cwa-announcement-title">{{ announcement_ctx.title }}</div>{% endif %}
+          {% if announcement_ctx.message %}<div class="cwa-announcement-message">{{ announcement_ctx.message }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <p class="branding-meta">
+      {% if announcement_ctx.visible %}
+        {{ _('Status: announcement enabled') }} (v{{ announcement_ctx.version }})
+      {% elif announcement_ctx.enabled %}
+        {{ _('Status: announcement enabled but empty, so nothing is shown') }}
+      {% else %}
+        {{ _('Status: announcement disabled') }}
+      {% endif %}
+      &middot; {{ _('Show on login page') }}: {{ _('Yes') if announcement_ctx.show_on_login else _('No') }}
+      &middot; {{ _('Pin after login') }}: {{ _('Yes') if announcement_ctx.show_after_login else _('No') }}
+      {% if announcement_ctx.has_file %}
+      &middot; <code>{{ branding_dir }}/announcement.json</code>
+      {% endif %}
+    </p>
+
+    <form action="{{ url_for('branding.save_announcement') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="enabled" {% if announcement_ctx.enabled %}checked{% endif %}>
+          {{ _('Enable announcement') }}
+        </label>
+      </div>
+      <div class="form-group">
+        <label for="announcement_title">{{ _('Title (optional)') }}</label>
+        <input type="text" class="form-control" id="announcement_title" name="title"
+               maxlength="{{ max_announcement_title }}" value="{{ announcement_ctx.title }}">
+      </div>
+      <div class="form-group">
+        <label for="announcement_message">{{ _('Message') }}</label>
+        <textarea class="form-control branding-announcement-message" id="announcement_message" name="message"
+                  rows="5" maxlength="{{ max_announcement_message }}">{{ announcement_ctx.message }}</textarea>
+        <p class="help-block">
+          {{ _('Plain text only. Line breaks are preserved. Maximum length') }}:
+          {{ max_announcement_message }} {{ _('characters') }}.
+        </p>
+      </div>
+      <div class="form-group">
+        <label for="announcement_style">{{ _('Style') }}</label>
+        <select class="form-control" id="announcement_style" name="style">
+          <option value="info" {% if announcement_ctx.style == 'info' %}selected{% endif %}>{{ _('Info (blue)') }}</option>
+          <option value="warning" {% if announcement_ctx.style == 'warning' %}selected{% endif %}>{{ _('Warning (amber)') }}</option>
+          <option value="success" {% if announcement_ctx.style == 'success' %}selected{% endif %}>{{ _('Success (green)') }}</option>
+          <option value="danger" {% if announcement_ctx.style == 'danger' %}selected{% endif %}>{{ _('Danger (red)') }}</option>
+        </select>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="show_on_login" {% if announcement_ctx.show_on_login %}checked{% endif %}>
+          {{ _('Show on the login page') }}
+        </label>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="show_after_login" {% if announcement_ctx.show_after_login %}checked{% endif %}>
+          {{ _('Pin at the top of pages after login') }}
+        </label>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="dismissible" {% if announcement_ctx.dismissible %}checked{% endif %}>
+          {{ _('Allow users to close the announcement (remembered per browser until the announcement changes)') }}
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary submit">{{ _('Save Announcement') }}</button>
+    </form>
+    {% if announcement_ctx.has_file %}
+    <form class="branding-announcement-remove" action="{{ url_for('branding.remove_announcement') }}" method="post"
+          onsubmit="return confirm('{{ _('Remove the announcement?') }}');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger">{{ _('Remove Announcement') }}</button>
+    </form>
+    {% endif %}
   </div>
 
   {% if branding_ctx.has_custom_logo %}

@@ -1,8 +1,9 @@
 # Custom Calibre-Web Automated image for i9
 #
 # Additions over the pinned upstream image (CWA v4.0.8):
-#   1. Custom logo / branding admin page (/admin/branding) with files stored
-#      persistently in /config/custom (host: /mnt/d/calibre/config/custom).
+#   1. Custom logo / branding admin page (/admin/branding) and announcement bar
+#      (login page + pinned after login); files are stored persistently in
+#      /config/custom (host: /mnt/d/calibre/config/custom).
 #   2. Simultaneous local + LDAP login: the local password is tried first,
 #      then LDAP (when login type "LDAP" is selected). Local accounts keep
 #      working even if LDAP is unreachable.

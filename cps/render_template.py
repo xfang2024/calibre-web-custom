@@ -362,6 +362,13 @@ def render_title_template(*args, **kwargs):
         branding_context = {}
     kwargs.setdefault('branding', branding_context)
     try:
+        from .custom_branding import get_announcement_context
+        announcement_context = get_announcement_context()
+    except Exception as e:
+        log.debug("[branding] Failed to build announcement context: %s", str(e))
+        announcement_context = {}
+    kwargs.setdefault('site_announcement', announcement_context)
+    try:
         return render_template(instance=config.config_calibre_web_title, sidebar=sidebar, simple=simple,
                        accept=config.config_upload_formats.split(','),
                        magic_shelf_routes=magic_shelf_routes,

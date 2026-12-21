@@ -193,7 +193,24 @@
         </div><!--/.nav-collapse -->
       </div>
     </div>
-    
+
+    {% set announcement = site_announcement if site_announcement is defined and site_announcement else {} %}
+    {% if current_user.is_authenticated and announcement.get('enabled') and announcement.get('show_after_login', True) and (announcement.get('title') or announcement.get('message')) %}
+    <div class="cwa-announcement cwa-announcement-top cwa-announcement-{{ announcement.get('style', 'info') }}"
+         role="status" data-cwa-announcement
+         data-storage-key="cwa-announcement-top-v{{ announcement.get('version', 0) }}"
+         data-dismissible="{{ 'true' if announcement.get('dismissible', True) else 'false' }}">
+      <div class="cwa-announcement-inner">
+        {% if announcement.get('title') %}<div class="cwa-announcement-title">{{ announcement.get('title') }}</div>{% endif %}
+        {% if announcement.get('message') %}<div class="cwa-announcement-message">{{ announcement.get('message') }}</div>{% endif %}
+      </div>
+      {% if announcement.get('dismissible', True) %}
+      <button type="button" class="cwa-announcement-close" data-cwa-announcement-close
+              aria-label="{{ _('Dismiss announcement') }}" title="{{ _('Dismiss') }}">&times;</button>
+      {% endif %}
+    </div>
+    {% endif %}
+
     <div class="row-fluid text-center">
       <div id="message_library_refresh" style="display: none;" class="alert alert-info refresh-cwa">
         <p id="library_refresh_message"></p>
@@ -428,6 +445,7 @@
       </script>
       <script src="{{ url_for('static', filename='js/caliBlur.js') }}"></script>
     {% endif %}
+    <script src="{{ url_for('static', filename='js/cwa-announcement.js') }}"></script>
     {% block js %}{% endblock %}
     {% if current_user.is_authenticated %}
     <script src="{{ url_for('static', filename='user-profile-data/CWA-profile-updater.js') }}"></script>

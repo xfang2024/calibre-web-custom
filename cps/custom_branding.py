@@ -5,8 +5,9 @@
 # so customisations survive container recreation and image upgrades.
 #
 # Files:
-#   /config/custom/logo.<ext>    - the uploaded custom logo (svg/png/jpg/jpeg/webp/gif/ico)
-#   /config/custom/branding.json - display options (where the logo is shown)
+#   /config/custom/logo.<ext>      - the uploaded custom logo (svg/png/jpg/jpeg/webp/gif/ico)
+#   /config/custom/branding.json   - display options (where the logo is shown)
+#   /config/custom/announcement.json - announcement bar content and display options
 
 import json
 import os
@@ -44,6 +45,24 @@ DEFAULT_BRANDING = {
     'show_in_favicon': True,
 }
 
+DEFAULT_ANNOUNCEMENT = {
+    'enabled': False,
+    'title': '',
+    'message': '',
+    'style': 'info',
+    'show_on_login': True,
+    'show_after_login': True,
+    'dismissible': True,
+    'version': 0,
+}
+ALLOWED_ANNOUNCEMENT_STYLES = ('info', 'warning', 'success', 'danger')
+MAX_ANNOUNCEMENT_TITLE = 120
+MAX_ANNOUNCEMENT_MESSAGE = 2000
+ANNOUNCEMENT_CONTENT_KEYS = (
+    'enabled', 'title', 'message', 'style',
+    'show_on_login', 'show_after_login', 'dismissible',
+)
+
 _SAFE_SVG_RE = re.compile(r'<\s*svg[\s>]', re.IGNORECASE)
 _DANGEROUS_SVG_PATTERNS = [
     re.compile(r'<\s*script\b', re.IGNORECASE),
@@ -63,6 +82,10 @@ def _branding_dir():
 
 def _meta_path():
     return os.path.join(_branding_dir(), 'branding.json')
+
+
+def _announcement_path():
+    return os.path.join(_branding_dir(), 'announcement.json')
 
 
 def _ensure_dir():
@@ -149,6 +172,74 @@ def get_branding_context():
         'show_navbar_title': meta['show_navbar_title'],
         'show_in_favicon': meta['show_in_favicon'],
     }
+
+
+def _normalize_announcement(raw):
+    """Coerce stored/form announcement data into the canonical shape."""
+    if not isinstance(raw, dict):
+        raw = {}
+    style = str(raw.get('style', 'info') or 'info').strip().lower()
+    if style not in ALLOWED_ANNOUNCEMENT_STYLES:
+        style = 'info'
+    title = raw.get('title', '')
+    message = raw.get('message', '')
+    if not isinstance(title, str):
+        title = ''
+    if not isinstance(message, str):
+        message = ''
+    title = title.replace('\r\n', '\n').replace('\r', '\n').strip()[:MAX_ANNOUNCEMENT_TITLE]
+    message = message.replace('\r\n', '\n').replace('\r', '\n').strip()[:MAX_ANNOUNCEMENT_MESSAGE]
+    try:
+        version = int(raw.get('version', 0) or 0)
+    except (TypeError, ValueError):
+        version = 0
+    if version < 0:
+        version = 0
+    return {
+        'enabled': bool(raw.get('enabled', False)),
+        'title': title,
+        'message': message,
+        'style': style,
+        'show_on_login': bool(raw.get('show_on_login', True)),
+        'show_after_login': bool(raw.get('show_after_login', True)),
+        'dismissible': bool(raw.get('dismissible', True)),
+        'version': version,
+    }
+
+
+def _read_announcement():
+    data = dict(DEFAULT_ANNOUNCEMENT)
+    try:
+        with open(_announcement_path(), 'r', encoding='utf-8') as fh:
+            stored = json.load(fh)
+        if isinstance(stored, dict):
+            data = _normalize_announcement(stored)
+    except (OSError, ValueError, TypeError):
+        pass
+    return data
+
+
+def _write_announcement(data):
+    _ensure_dir()
+    payload = _normalize_announcement(data)
+    tmp_path = _announcement_path() + '.tmp'
+    with open(tmp_path, 'w', encoding='utf-8') as fh:
+        json.dump(payload, fh, indent=2, ensure_ascii=False, sort_keys=True)
+    os.replace(tmp_path, _announcement_path())
+    try:
+        os.chmod(_announcement_path(), 0o664)
+    except OSError:
+        pass
+    return payload
+
+
+def get_announcement_context():
+    """Template helper: current announcement state for login/layout/admin templates."""
+    data = _read_announcement()
+    data['has_file'] = os.path.isfile(_announcement_path())
+    data['has_text'] = bool(data['title'] or data['message'])
+    data['visible'] = bool(data['enabled'] and data['has_text'])
+    return data
 
 
 def _validate_logo(ext, data):
@@ -249,8 +340,11 @@ def branding_page():
         title=_("Logo & Branding"),
         page="cwa-branding",
         branding_ctx=ctx,
+        announcement_ctx=get_announcement_context(),
         allowed_extensions=ALLOWED_EXTENSIONS,
         max_logo_mb=MAX_LOGO_BYTES // (1024 * 1024),
+        max_announcement_title=MAX_ANNOUNCEMENT_TITLE,
+        max_announcement_message=MAX_ANNOUNCEMENT_MESSAGE,
         branding_dir=_branding_dir(),
     )
 
@@ -289,4 +383,69 @@ def remove_logo():
         flash(_("Custom logo removed. The default logo is shown again."), category="info")
     else:
         flash(_("No custom logo is currently set."), category="info")
+    return redirect(url_for('branding.branding_page'))
+
+
+@csrf.exempt
+@branding.route('/admin/branding/announcement', methods=['POST'])
+@user_login_required
+@admin_required
+def save_announcement():
+    existing = _read_announcement()
+    title = (request.form.get('title') or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    message = (request.form.get('message') or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    enabled = 'enabled' in request.form
+    style = (request.form.get('style') or 'info').strip().lower()
+    if style not in ALLOWED_ANNOUNCEMENT_STYLES:
+        style = 'info'
+    if len(title) > MAX_ANNOUNCEMENT_TITLE:
+        flash(_("The announcement title is too long (maximum %(n)d characters).") % {'n': MAX_ANNOUNCEMENT_TITLE}, category="error")
+        return redirect(url_for('branding.branding_page'))
+    if len(message) > MAX_ANNOUNCEMENT_MESSAGE:
+        flash(_("The announcement message is too long (maximum %(n)d characters).") % {'n': MAX_ANNOUNCEMENT_MESSAGE}, category="error")
+        return redirect(url_for('branding.branding_page'))
+    if enabled and not title and not message:
+        flash(_("Please enter a title or a message before enabling the announcement."), category="error")
+        return redirect(url_for('branding.branding_page'))
+    new_data = {
+        'enabled': enabled,
+        'title': title,
+        'message': message,
+        'style': style,
+        'show_on_login': 'show_on_login' in request.form,
+        'show_after_login': 'show_after_login' in request.form,
+        'dismissible': 'dismissible' in request.form,
+        'version': int(existing.get('version', 0) or 0),
+    }
+    if any(new_data[key] != existing.get(key) for key in ANNOUNCEMENT_CONTENT_KEYS):
+        new_data['version'] = int(existing.get('version', 0) or 0) + 1
+    try:
+        saved = _write_announcement(new_data)
+    except OSError as exc:
+        log.error("Failed to save announcement: %s", exc)
+        flash(_("Could not save the announcement. Please check permissions on the config directory."), category="error")
+        return redirect(url_for('branding.branding_page'))
+    log.info("Announcement updated: enabled=%s version=%s", saved['enabled'], saved['version'])
+    flash(_("Announcement saved."), category="success")
+    return redirect(url_for('branding.branding_page'))
+
+
+@csrf.exempt
+@branding.route('/admin/branding/announcement/remove', methods=['POST'])
+@user_login_required
+@admin_required
+def remove_announcement():
+    removed = False
+    for path in (_announcement_path(), _announcement_path() + '.tmp'):
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+                removed = True
+        except OSError as exc:
+            log.warning("Could not remove announcement file %s: %s", path, exc)
+    if removed:
+        log.info("Announcement removed")
+        flash(_("Announcement removed."), category="info")
+    else:
+        flash(_("No announcement is currently configured."), category="info")
     return redirect(url_for('branding.branding_page'))

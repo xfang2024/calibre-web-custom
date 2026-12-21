@@ -7,8 +7,9 @@ v4.0.8 (base image digest pinned in the `Dockerfile`).
 This build adds:
 
 1. **Persistent custom logo / branding**
-2. **Simultaneous local-account and LDAP login**
-3. **Startup reliability fixes for restricted networks**
+2. **Announcement bar (login page + pinned after login)**
+3. **Simultaneous local-account and LDAP login**
+4. **Startup reliability fixes for restricted networks**
 
 ## Features
 
@@ -31,7 +32,24 @@ This build adds:
 - Served through a public route `/custom-logo?v=<mtime>` so the login page
   can show the logo before authentication.
 
-### 2. Local Accounts + LDAP
+### 2. Announcement Bar
+
+- Configured in the same **Admin → Logo & Branding** page (`/admin/branding`).
+- Can be shown:
+  - inside the login card on the login page (`show_on_login`), and/or
+  - pinned at the top of every page after login (`show_after_login`).
+- Fields: enabled, title (120 chars), message (2000 chars), style
+  (`info` / `warning` / `success` / `danger`), and whether users may close it.
+- Text is auto-escaped (HTML is never interpreted) and line breaks in the
+  message are preserved.
+- Closing an announcement is remembered per browser in `localStorage`, keyed by
+  location and announcement `version`; the admin can bump the version simply by
+  changing the announcement so a previously closed banner reappears.
+- Stored in the persistent config directory:
+  - `/config/custom/announcement.json`
+- Removing the announcement deletes that file and returns to the disabled state.
+
+### 3. Local Accounts + LDAP
 
 - Config login type remains `LDAP` (`config_login_type = 1`), with the UI label
   updated to *“Use LDAP Authentication (local accounts also available)”*.
@@ -48,7 +66,7 @@ This build adds:
 - Password reset applies to local accounts; the login page shows the
   “Forgot Password?” button whenever a mail server is configured.
 
-### 3. Startup Reliability
+### 4. Startup Reliability
 
 - The upstream `DOCKER_MODS=linuxserver/mods:universal-calibre` startup mod is
   no longer needed: the base image already bundles Calibre 9.1.0 in
@@ -63,32 +81,37 @@ This build adds:
 
 ## File Manifest (`cps/`)
 
-- `custom_branding.py` *(new)* — logo storage, validation, upload/remove/settings
-  routes and template context.
-- `render_template.py` — injects `branding` context into templates.
+- `custom_branding.py` *(new)* — logo and announcement storage, validation,
+  upload/remove/settings/announcement routes and template context.
+- `render_template.py` — injects `branding` and `site_announcement` context
+  into templates.
 - `main.py` — registers the `branding` blueprint.
 - `web.py` — rewrites `login_post()` to local-first + LDAP fallback; preserves
   strict CSP for SVG logo responses.
 - `usermanagement.py` — rewrites `verify_password()` to local-first + LDAP
   fallback (including auto-creation).
-- `templates/login.html` — custom logo support; password reset button condition.
-- `templates/layout.html` — favicon and navigation bar branding.
+- `templates/login.html` — custom logo and login-page announcement support;
+  password reset button condition.
+- `templates/layout.html` — favicon, navigation bar branding and pinned
+  post-login announcement; loads `cwa-announcement.js`.
 - `templates/admin.html` — adds the **Logo & Branding** button.
-- `templates/cwa_branding.html` *(new)* — the Logo & Branding admin page.
+- `templates/cwa_branding.html` *(new)* — the Logo & Branding admin page
+  (logo + announcement bar settings).
 - `templates/config_edit.html` — clarifies that local accounts remain available
   in LDAP mode.
-- `static/css/cwa.css` — custom logo styles.
+- `static/css/cwa.css` — custom logo and announcement styles.
+- `static/js/cwa-announcement.js` *(new)* — dismissible announcement state.
 
 ## Build
 
 ```bash
-docker build -t calibre-web-custom:v4.0.8-branding1 .
+docker build -t calibre-web-custom:v4.0.8-branding2 .
 ```
 
 Or use the published image (Alibaba Cloud ACR):
 
 ```bash
-docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding1
+docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding2
 ```
 
 See [`docker-compose.example.yml`](docker-compose.example.yml) for a sample
@@ -101,8 +124,9 @@ service definition.
 3. Extract the modified files listed above from the new image; re-apply the
    patches/new files in this repository (upstream code may have changed).
 4. Update the `FROM` digest in `Dockerfile`, build with a new tag (e.g.
-   `calibre-web-custom:vX.Y.Z-branding1`) and update compose.
-5. Verify: login page/navbar logo, `/admin/branding`, local login, LDAP login.
+   `calibre-web-custom:vX.Y.Z-branding2`) and update compose.
+5. Verify: login page/navbar logo, `/admin/branding`, announcement bar
+   (login page and pinned after login), local login, LDAP login.
 
 ## Rollback
 
@@ -113,7 +137,8 @@ image) and run:
 docker compose up -d
 ```
 
-The custom logo files in `/config/custom` do not affect the upstream image.
+The custom logo and announcement files in `/config/custom` do not affect the
+upstream image.
 
 ## License
 
