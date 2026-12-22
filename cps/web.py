@@ -2270,6 +2270,13 @@ def login_post():
         except (ValueError, TypeError):
             local_auth_ok = False
     if local_auth_ok:
+        # Local accounts can optionally be provisioned into LDAP after a
+        # successful local password login. Never let LDAP errors block login.
+        try:
+            from .custom_ldap_sync import provision_after_local_login
+            provision_after_local_login(user, password)
+        except Exception as ex:
+            log.warning("LDAP sync after local login failed for '%s': %s", user.name, ex)
         config.config_is_initial = False
         log.debug(u"You are now logged in as: '{}'".format(user.name))
         return handle_login_user(user,

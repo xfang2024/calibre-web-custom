@@ -21,6 +21,7 @@ def main():
 
     from .cwa_functions import switch_theme, library_refresh, convert_library, epub_fixer, cwa_stats, cwa_check_status, cwa_settings, cwa_logs, profile_pictures, cwa_internal
     from .custom_branding import branding
+    from .custom_ldap_sync import ldap_sync
     from .web import web
     from .opds import opds
     from .admin import admi
@@ -68,6 +69,7 @@ def main():
     app.register_blueprint(profile_pictures)
     app.register_blueprint(cwa_internal)
     app.register_blueprint(branding)
+    app.register_blueprint(ldap_sync)
 
     # Stock CW
     app.register_blueprint(search)

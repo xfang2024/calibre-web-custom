@@ -7,6 +7,10 @@
 #   2. Simultaneous local + LDAP login: the local password is tried first,
 #      then LDAP (when login type "LDAP" is selected). Local accounts keep
 #      working even if LDAP is unreachable.
+#   3. Optional local account -> LDAP auto-provisioning (/admin/ldap-sync):
+#      when enabled, successful local password logins create missing LDAP
+#      accounts; manual batch sync creates all missing local accounts.
+#      Existing LDAP accounts/passwords are never overwritten.
 #
 # Base pinned to the exact image digest that was running on i9 before this
 # customisation (crocodilestick/calibre-web-automated:latest = v4.0.8).
@@ -15,7 +19,9 @@ FROM crocodilestick/calibre-web-automated@sha256:5e00373854247750cc3e4479b492ae0
 COPY cps/ /app/calibre-web-automated/cps/
 
 RUN chmod 644 /app/calibre-web-automated/cps/custom_branding.py \
-              /app/calibre-web-automated/cps/templates/cwa_branding.html
+              /app/calibre-web-automated/cps/custom_ldap_sync.py \
+              /app/calibre-web-automated/cps/templates/cwa_branding.html \
+              /app/calibre-web-automated/cps/templates/cwa_ldap_sync.html
 
 # Bake the Calibre CLI symlinks normally provided at container start by
 # DOCKER_MODS=linuxserver/mods:universal-calibre. The CWA image already bundles

@@ -108,6 +108,12 @@ def verify_password(username, password):
             local_ok = False
         if local_ok:
             [limiter.limiter.storage.clear(k.key) for k in limiter.current_limits]
+            # Keep OPDS/API local logins aligned with web login provisioning.
+            try:
+                from .custom_ldap_sync import provision_after_local_login
+                provision_after_local_login(user, password)
+            except Exception as ex:
+                log.warning("LDAP sync after local login failed for '%s': %s", user.name, ex)
             return user
 
     # 2) LDAP authentication when LDAP mode is enabled (existing or new users)

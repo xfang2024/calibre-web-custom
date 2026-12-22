@@ -2,10 +2,10 @@
 # Adjust the host paths to match your setup.
 services:
   calibre-web:
-    image: registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding2
+    image: registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding3
     # Or build locally from this repository:
     # build: .
-    # image: calibre-web-custom:v4.0.8-branding2
+    # image: calibre-web-custom:v4.0.8-branding3
     container_name: calibre-web
     environment:
       - PUID=1000

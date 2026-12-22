@@ -1,0 +1,239 @@
+{% extends "layout.html" %}
+{% block header %}
+<style>
+  .ldap-sync-panel {
+    margin-top: 1.5rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px;
+    background: rgba(21, 30, 38, .55);
+  }
+  .ldap-sync-panel .settings-section-header {
+    margin-top: 0;
+  }
+  .ldap-sync-intro {
+    max-width: 860px;
+    opacity: .88;
+  }
+  .ldap-sync-grid {
+    display: grid;
+    grid-template-columns: minmax(150px, 220px) 1fr;
+    gap: .45rem 1rem;
+    margin-top: 1rem;
+    font-size: .95rem;
+  }
+  .ldap-sync-grid dt {
+    opacity: .7;
+    font-weight: normal;
+  }
+  .ldap-sync-grid dd {
+    margin: 0;
+    word-break: break-word;
+  }
+  .ldap-sync-status {
+    display: inline-block;
+    padding: .15rem .5rem;
+    border-radius: 999px;
+    font-size: .82rem;
+    font-weight: 600;
+  }
+  .ldap-sync-status-on {
+    background: rgba(46, 160, 67, .25);
+    border: 1px solid rgba(46, 160, 67, .6);
+  }
+  .ldap-sync-status-off {
+    background: rgba(110, 118, 129, .25);
+    border: 1px solid rgba(110, 118, 129, .55);
+  }
+  .ldap-sync-alert {
+    margin-top: 1rem;
+    padding: .75rem 1rem;
+    border-radius: 8px;
+    border: 1px solid rgba(240, 173, 78, .55);
+    background: rgba(240, 173, 78, .12);
+  }
+  .ldap-sync-panel .checkbox {
+    margin-top: .6rem;
+    margin-bottom: .6rem;
+  }
+  .ldap-sync-panel .help-block {
+    opacity: .75;
+  }
+  .ldap-sync-pending {
+    margin: .5rem 0 0;
+  }
+  .ldap-sync-events {
+    margin-top: 1rem;
+    max-height: 360px;
+    overflow-y: auto;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 8px;
+  }
+  .ldap-sync-events table {
+    margin-bottom: 0;
+  }
+  .ldap-sync-level-error { color: #ff6b6b; font-weight: 600; }
+  .ldap-sync-level-warning { color: #f0ad4e; font-weight: 600; }
+  .ldap-sync-level-info { color: #5bc0de; }
+  .ldap-sync-meta {
+    margin: .6rem 0 0;
+    font-size: .9rem;
+    opacity: .8;
+  }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="discover">
+  <h2>{{ title }}</h2>
+  <p class="ldap-sync-intro">
+    {{ _('Create missing LDAP accounts for local Calibre-Web accounts. New LDAP entries are only created; existing entries and passwords are never overwritten, and LDAP errors never block local login.') }}
+  </p>
+
+  <div class="ldap-sync-panel">
+    <h4 class="settings-section-header">{{ _('LDAP Configuration') }}</h4>
+    {% if not ldap_login_enabled %}
+    <div class="ldap-sync-alert">
+      {{ _('LDAP login is not enabled in the Calibre-Web configuration. Enable "Use LDAP Authentication" and restart/apply the LDAP settings before using LDAP sync.') }}
+    </div>
+    {% endif %}
+    {% if ldap.error %}
+    <div class="ldap-sync-alert">
+      {{ _('LDAP sync is not ready') }}: {{ ldap.error }}
+    </div>
+    {% endif %}
+    <dl class="ldap-sync-grid">
+      <dt>{{ _('LDAP server') }}</dt>
+      <dd>{% if ldap.url %}<code>{{ ldap.url }}</code>{% else %}<em>{{ _('Not configured') }}</em>{% endif %}</dd>
+      <dt>{{ _('Base DN') }}</dt>
+      <dd>{% if ldap.base_dn %}<code>{{ ldap.base_dn }}</code>{% else %}<em>{{ _('Not configured') }}</em>{% endif %}</dd>
+      <dt>{{ _('Service account DN') }}</dt>
+      <dd>{% if ldap.bind_dn %}<code>{{ ldap.bind_dn }}</code>{% else %}<em>{{ _('Not configured') }}</em>{% endif %}</dd>
+      <dt>{{ _('Service password') }}</dt>
+      <dd>{% if ldap.password_configured %}{{ _('Configured (hidden)') }}{% else %}<em>{{ _('Not configured') }}</em>{% endif %}</dd>
+      <dt>{{ _('User object filter') }}</dt>
+      <dd><code>{{ ldap.user_filter }}</code></dd>
+      <dt>{{ _('Encryption') }}</dt>
+      <dd>{{ ldap.encryption or '-' }}</dd>
+      <dt>{{ _('Local accounts with a password') }}</dt>
+      <dd>{{ local_eligible_count }}</dd>
+    </dl>
+  </div>
+
+  <div class="ldap-sync-panel">
+    <h4 class="settings-section-header">{{ _('Automatic Provisioning (Local Login)') }}</h4>
+    <p class="help-block">
+      {{ _('When enabled, a local password login that succeeds will create a missing LDAP account for that user. Guest/system accounts are ignored and LDAP failures are only logged.') }}
+    </p>
+    <p>
+      {{ _('Status') }}:
+      {% if sync_state.auto_provision %}
+        <span class="ldap-sync-status ldap-sync-status-on">{{ _('Enabled') }}</span>
+      {% else %}
+        <span class="ldap-sync-status ldap-sync-status-off">{{ _('Disabled (default)') }}</span>
+      {% endif %}
+      &middot; {{ _('Password sync') }}:
+      {% if sync_state.sync_password %}{{ _('Enabled') }}{% else %}{{ _('Disabled') }}{% endif %}
+    </p>
+    <form action="{{ url_for('ldap_sync.save_ldap_sync_settings') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="auto_provision" {% if sync_state.auto_provision %}checked{% endif %}>
+          {{ _('Enable automatic LDAP provisioning after successful local password login') }}
+        </label>
+      </div>
+      <div class="checkbox">
+        <label>
+          <input type="checkbox" name="sync_password" {% if sync_state.sync_password %}checked{% endif %}>
+          {{ _('Sync the local login password as the initial LDAP password for newly created accounts') }}
+        </label>
+      </div>
+      <p class="help-block">
+        {{ _('Existing LDAP accounts are never modified. For accounts created by batch sync (no password available), the first subsequent local login can fill in the initial password only if no password has been set in LDAP in the meantime.') }}
+      </p>
+      <button type="submit" class="btn btn-primary">{{ _('Save Settings') }}</button>
+    </form>
+    {% if sync_state.pending_password %}
+    <div class="ldap-sync-pending">
+      <strong>{{ _('Accounts created without a password (waiting for next local login)') }}:</strong>
+      {{ sync_state.pending_password|join(', ') }}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="ldap-sync-panel">
+    <h4 class="settings-section-header">{{ _('Manual Batch Sync') }}</h4>
+    <p class="help-block">
+      {{ _('Creates LDAP entries for all local accounts that have a local password and are missing from LDAP. Local password hashes cannot be converted to plaintext, so batch-created accounts are created without an LDAP password. Existing LDAP accounts are skipped and never modified.') }}
+    </p>
+    <form action="{{ url_for('ldap_sync.run_ldap_sync') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary" {% if not ldap_login_enabled or not ldap.available %}disabled{% endif %}>
+        {{ _('Sync Missing Local Accounts to LDAP') }}
+      </button>
+    </form>
+
+    {% if sync_state.last_result %}
+    <h5>{{ _('Last Result') }}</h5>
+    <p class="ldap-sync-meta">
+      <strong>{{ _('Time') }}:</strong> {{ sync_state.last_result.time or '-' }}
+      &middot; <strong>{{ _('Trigger') }}:</strong>
+      {% if sync_state.last_result.trigger == 'login' %}{{ _('Automatic (local login)') }}{% else %}{{ _('Manual batch sync') }}{% endif %}
+      &middot; <strong>{{ _('Outcome') }}:</strong>
+      {% if sync_state.last_result.ok %}{{ _('Success') }}{% else %}{{ _('Problems') }}{% endif %}
+    </p>
+    <p>{{ sync_state.last_result.message or '' }}</p>
+    {% if sync_state.last_result.created %}
+    <p class="ldap-sync-meta"><strong>{{ _('Created') }}:</strong> {{ sync_state.last_result.created|join(', ') }}</p>
+    {% endif %}
+    {% if sync_state.last_result.existing %}
+    <p class="ldap-sync-meta"><strong>{{ _('Already existed') }}:</strong> {{ sync_state.last_result.existing|join(', ') }}</p>
+    {% endif %}
+    {% if sync_state.last_result.skipped %}
+    <p class="ldap-sync-meta"><strong>{{ _('Skipped') }}:</strong> {{ sync_state.last_result.skipped|join(', ') }}</p>
+    {% endif %}
+    {% if sync_state.last_result.failed %}
+    <p class="ldap-sync-meta"><strong>{{ _('Failed') }}:</strong> {{ sync_state.last_result.failed|join(', ') }}</p>
+    {% endif %}
+    {% endif %}
+
+    <h5>{{ _('Recent Events') }}</h5>
+    {% if sync_state.events %}
+    <div class="ldap-sync-events">
+      <table class="table table-striped table-condensed">
+        <thead>
+          <tr>
+            <th style="width: 210px;">{{ _('Time') }}</th>
+            <th style="width: 90px;">{{ _('Level') }}</th>
+            <th>{{ _('Message') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in sync_state.events|reverse %}
+          <tr>
+            <td>{{ event.time }}</td>
+            <td class="ldap-sync-level-{{ event.level }}">{{ event.level }}</td>
+            <td>{{ event.message }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="help-block">{{ _('No LDAP sync events yet.') }}</p>
+    {% endif %}
+
+    <p class="ldap-sync-meta">
+      <strong>{{ _('Totals') }}:</strong>
+      {{ _('Created') }}: {{ sync_state.counters.created }}
+      &middot; {{ _('Passwords set') }}: {{ sync_state.counters.password_set }}
+      &middot; {{ _('Existing skipped') }}: {{ sync_state.counters.existing_skipped }}
+      &middot; {{ _('Failures') }}: {{ sync_state.counters.failed }}
+      {% if sync_state.last_success %}&middot; {{ _('Last successful operation') }}: {{ sync_state.last_success }}{% endif %}
+      <br>
+      {{ _('State file') }}: <code>{{ state_path }}</code>
+    </p>
+  </div>
+</div>
+{% endblock %}

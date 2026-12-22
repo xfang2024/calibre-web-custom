@@ -9,7 +9,8 @@ This build adds:
 1. **Persistent custom logo / branding**
 2. **Announcement bar (login page + pinned after login)**
 3. **Simultaneous local-account and LDAP login**
-4. **Startup reliability fixes for restricted networks**
+4. **Local account → LDAP auto-provisioning**
+5. **Startup reliability fixes for restricted networks**
 
 ## Features
 
@@ -66,7 +67,41 @@ This build adds:
 - Password reset applies to local accounts; the login page shows the
   “Forgot Password?” button whenever a mail server is configured.
 
-### 4. Startup Reliability
+### 4. Local Account → LDAP Auto-Provisioning
+
+- New admin-only page: **Admin → LDAP Sync** (`/admin/ldap-sync`, also
+  reachable from a button on **Admin → Users**).
+- Requires LDAP login mode (`config_login_type = 1`) and an LDAP service
+  account with write permission (LLDAP: member of `lldap_admin`).
+- **Automatic provisioning** (disabled by default):
+  - After a successful local password login, if the account is missing in
+    LDAP it is created automatically.
+  - `Guest` and accounts without a local password are ignored.
+  - Existing LDAP accounts (and their passwords/attributes) are never modified.
+  - With **password sync** enabled (default), the local login password is set
+    as the LDAP password immediately using LDAP `modify` / `userPassword`
+    (LLDAP rejects passwords on `add`).
+  - LDAP connection, permission, duplicate or attribute errors are caught,
+    logged and shown on the admin page; they never block local login.
+- **Manual batch sync**:
+  - Creates missing LDAP entries for every real local account that has a local
+    password. Existing LDAP accounts are skipped.
+  - Local password hashes cannot be converted to plaintext, so batch-created
+    entries are created without a password and tracked in `pending_password`.
+  - On the account's next successful local login, the initial LDAP password is
+    filled in only when LLDAP still reports `pwdChangedTime == creationDate`
+    (no password was ever set). If a password was set externally in LDAP, it
+    is preserved and the account is removed from `pending_password`.
+  - **Production warning:** batch sync creates one LDAP entry per local
+    account with a password. Test it against an isolated configuration/database
+    first.
+- State is stored in `/config/custom/ldap_sync.json`:
+  - `auto_provision`, `sync_password`, `pending_password`, `events`,
+    `last_result`, `counters`, `last_success`.
+  - Plaintext passwords are never written to the state file or logs.
+- Admin routes are CSRF-protected and require both login and admin rights.
+
+### 5. Startup Reliability
 
 - The upstream `DOCKER_MODS=linuxserver/mods:universal-calibre` startup mod is
   no longer needed: the base image already bundles Calibre 9.1.0 in
@@ -83,20 +118,23 @@ This build adds:
 
 - `custom_branding.py` *(new)* — logo and announcement storage, validation,
   upload/remove/settings/announcement routes and template context.
+- `custom_ldap_sync.py` *(new)* — local → LDAP sync core, state persistence,
+  login hook, admin page/settings/batch routes.
 - `render_template.py` — injects `branding` and `site_announcement` context
   into templates.
-- `main.py` — registers the `branding` blueprint.
-- `web.py` — rewrites `login_post()` to local-first + LDAP fallback; preserves
-  strict CSP for SVG logo responses.
-- `usermanagement.py` — rewrites `verify_password()` to local-first + LDAP
-  fallback (including auto-creation).
+- `main.py` — registers the `branding` and `ldap_sync` blueprints.
+- `web.py` — local-first + LDAP fallback login, plus post-local-login LDAP
+  provisioning hook (errors isolated from login).
+- `usermanagement.py` — local-first + LDAP fallback for OPDS/Basic Auth,
+  including the same provisioning hook.
 - `templates/login.html` — custom logo and login-page announcement support;
   password reset button condition.
 - `templates/layout.html` — favicon, navigation bar branding and pinned
   post-login announcement; loads `cwa-announcement.js`.
-- `templates/admin.html` — adds the **Logo & Branding** button.
+- `templates/admin.html` — adds **Logo & Branding** and **LDAP Sync** buttons.
 - `templates/cwa_branding.html` *(new)* — the Logo & Branding admin page
   (logo + announcement bar settings).
+- `templates/cwa_ldap_sync.html` *(new)* — the LDAP Sync admin page.
 - `templates/config_edit.html` — clarifies that local accounts remain available
   in LDAP mode.
 - `static/css/cwa.css` — custom logo and announcement styles.
@@ -105,13 +143,13 @@ This build adds:
 ## Build
 
 ```bash
-docker build -t calibre-web-custom:v4.0.8-branding2 .
+docker build -t calibre-web-custom:v4.0.8-branding3 .
 ```
 
 Or use the published image (Alibaba Cloud ACR):
 
 ```bash
-docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding2
+docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding3
 ```
 
 See [`docker-compose.example.yml`](docker-compose.example.yml) for a sample
@@ -124,9 +162,10 @@ service definition.
 3. Extract the modified files listed above from the new image; re-apply the
    patches/new files in this repository (upstream code may have changed).
 4. Update the `FROM` digest in `Dockerfile`, build with a new tag (e.g.
-   `calibre-web-custom:vX.Y.Z-branding2`) and update compose.
+   `calibre-web-custom:vX.Y.Z-branding3`) and update compose.
 5. Verify: login page/navbar logo, `/admin/branding`, announcement bar
-   (login page and pinned after login), local login, LDAP login.
+   (login page and pinned after login), local login, LDAP login,
+   `/admin/ldap-sync` (settings, batch sync, error isolation).
 
 ## Rollback
 
@@ -137,8 +176,8 @@ image) and run:
 docker compose up -d
 ```
 
-The custom logo and announcement files in `/config/custom` do not affect the
-upstream image.
+The custom logo, announcement and LDAP sync state files in `/config/custom`
+do not affect the upstream image (LDAP sync state can be removed if desired).
 
 ## License
 
