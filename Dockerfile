@@ -11,6 +11,9 @@
 #      when enabled, successful local password logins create missing LDAP
 #      accounts; manual batch sync creates all missing local accounts.
 #      Existing LDAP accounts/passwords are never overwritten.
+#   4. SQLite concurrency fix: per-thread CalibreDB/app-DB sessions on pooled,
+#      per-connection ATTACH'ed SQLite connections (replaces StaticPool),
+#      preventing the main/worker shared-connection deadlock (504 hangs).
 #
 # Base pinned to the exact image digest that was running on i9 before this
 # customisation (crocodilestick/calibre-web-automated:latest = v4.0.8).

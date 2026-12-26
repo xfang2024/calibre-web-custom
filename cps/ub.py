@@ -1333,7 +1333,11 @@ def init_db(app_db_path):
 
     Session = scoped_session(sessionmaker())
     Session.configure(bind=engine)
-    session = Session()
+    # Expose the scoped_session proxy itself so every thread (including the
+    # background WorkerThread) gets its own thread-local Session/connection.
+    # A concrete Session created on the main thread is not thread-safe and
+    # could contend for one SQLite connection with a worker task.
+    session = Session
 
     _healthcheck_app_db(app_db_path)
 
@@ -1410,14 +1414,15 @@ def dispose():
     session = None
     if old_session:
         try:
-            old_session.close()
+            old_session.remove()
         except Exception:
             pass
-        if old_session.bind:
-            try:
-                old_session.bind.dispose()
-            except Exception:
-                pass
+        try:
+            bind = getattr(old_session, 'bind', None)
+            if bind is not None:
+                bind.dispose()
+        except Exception:
+            pass
 
 def session_commit(success=None, _session=None):
     s = _session if _session else session

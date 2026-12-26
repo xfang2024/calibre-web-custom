@@ -11,6 +11,7 @@ This build adds:
 3. **Simultaneous local-account and LDAP login**
 4. **Local account → LDAP auto-provisioning**
 5. **Startup reliability fixes for restricted networks**
+6. **SQLite concurrency / deadlock fix (504 hang prevention)**
 
 ## Features
 
@@ -114,8 +115,31 @@ This build adds:
   `-4 --connect-timeout 5 --retry 3 --retry-delay 1 --max-time 120` as a
   fallback for any remaining startup network calls.
 
+### 6. SQLite Concurrency / Deadlock Fix
+
+- **Problem:** `CalibreDB` used a SQLAlchemy `StaticPool`, so every
+  thread shared one `sqlite3` connection. The main request thread and the
+  background `WorkerThread` (duplicate scan, etc.) could each hold the
+  Python GIL while waiting on the other's SQLite connection mutex,
+  freezing the whole process and causing 504 gateway timeouts.
+- **Fix (`cps/db.py`):** replace `StaticPool` with `QueuePool` and set up
+  every new connection via a SQLAlchemy `connect` event: `ATTACH` the
+  calibre/app databases, apply WAL timing, and register the custom SQLite
+  functions (`lower`, `uuid4`, `title_sort`) on each connection.
+- `CalibreDB.session` is now a per-thread property backed by
+  `scoped_session`, so background tasks using the global `calibre_db` get
+  their own Session and pooled connection instead of the main thread's.
+  `dispose()`/`reconnect` close tracked sessions from all threads.
+- **Fix (`cps/ub.py`):** `ub.session` is exposed as the `scoped_session`
+  proxy (thread-local Session per thread), preventing background tasks
+  from sharing the main thread's `app.db` Session/connection.
+
 ## File Manifest (`cps/`)
 
+- `db.py` *(new)* — patched `CalibreDB`: pooled per-connection SQLite,
+  `ATTACH`/PRAGMA/function connect event, per-thread sessions (deadlock fix).
+- `ub.py` — uses the `scoped_session` proxy for `ub.session` (thread-local
+  app.db sessions) and removes the scoped session cleanly in `dispose()`.
 - `custom_branding.py` *(new)* — logo and announcement storage, validation,
   upload/remove/settings/announcement routes and template context.
 - `custom_ldap_sync.py` *(new)* — local → LDAP sync core, state persistence,
@@ -143,13 +167,13 @@ This build adds:
 ## Build
 
 ```bash
-docker build -t calibre-web-custom:v4.0.8-branding3 .
+docker build -t calibre-web-custom:v4.0.8-branding5 .
 ```
 
 Or use the published image (Alibaba Cloud ACR):
 
 ```bash
-docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding3
+docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding5
 ```
 
 See [`docker-compose.example.yml`](docker-compose.example.yml) for a sample
@@ -162,7 +186,7 @@ service definition.
 3. Extract the modified files listed above from the new image; re-apply the
    patches/new files in this repository (upstream code may have changed).
 4. Update the `FROM` digest in `Dockerfile`, build with a new tag (e.g.
-   `calibre-web-custom:vX.Y.Z-branding3`) and update compose.
+   `calibre-web-custom:vX.Y.Z-branding5`) and update compose.
 5. Verify: login page/navbar logo, `/admin/branding`, announcement bar
    (login page and pinned after login), local login, LDAP login,
    `/admin/ldap-sync` (settings, batch sync, error isolation).
