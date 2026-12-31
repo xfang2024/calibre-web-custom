@@ -400,6 +400,21 @@ def _password_looks_unset(attrs):
     return False
 
 
+def _search_user_by_email(conn, settings, email):
+    """Find an LDAP entry that already owns the given e-mail address."""
+    ldap = _import_ldap()
+    if not email or '@' not in email:
+        return []
+    escaped = ldap.filter.escape_filter_chars(email)
+    results = conn.search_s(
+        settings['base_dn'],
+        ldap.SCOPE_SUBTREE,
+        '(mail=%s)' % escaped,
+        ['uid', 'cn', 'mail', 'sn', 'pwdchangedtime', 'creationdate'],
+    )
+    return [(dn, attrs) for dn, attrs in (results or []) if dn and isinstance(attrs, dict)]
+
+
 def _create_ldap_user(conn, settings, username, email, display_name):
     ldap = _import_ldap()
     rdn = 'uid=%s' % ldap.dn.escape_dn_chars(username)
@@ -476,6 +491,28 @@ def _sync_one(conn, settings, state, username, email, display_name, password, tr
         outcome['status'] = 'exists'
         outcome['detail'] = _("Already exists in LDAP; left unchanged")
         return outcome
+
+    # The uid is missing, but the e-mail may already belong to an LDAP account
+    # created under a different uid (for example a user who was added directly
+    # in LLDAP while an old calibre-web local account still logs in with the
+    # e-mail address as its user name). Never attempt a duplicate e-mail
+    # creation: LLDAP would reject it with a UNIQUE constraint error.
+    if email:
+        try:
+            same_mail = _search_user_by_email(conn, settings, email)
+        except Exception:
+            same_mail = []
+        if same_mail:
+            owner_dn, owner_attrs = same_mail[0]
+            owner = _first_attr(owner_attrs, 'uid') or owner_dn
+            if trigger == 'manual':
+                state['counters']['existing_skipped'] += 1
+            outcome['status'] = 'exists'
+            outcome['detail'] = _("E-mail already used by LDAP account '%s'; left unchanged") % owner
+            _add_event(state, 'info',
+                       "LDAP account '%s' matches existing LDAP account '%s' by e-mail; skipped" %
+                       (username, owner))
+            return outcome
 
     # Missing entry: create it. Passwords are never included in the add request
     # (LLDAP rejects/ignores userPassword on ADD); set it with a modify REPLACE.

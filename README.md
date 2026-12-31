@@ -63,6 +63,13 @@ This build adds:
   log in normally.
 - LDAP users are auto-created according to `config_ldap_auto_create_users`
   (existing upstream behaviour preserved).
+- **Legacy local accounts with the same e-mail:** if a local account already
+  uses the LDAP user's `mail` address under a different user name (for example
+  an old account registered with the e-mail address as its user name), the
+  LDAP login links to that account by renaming it to the LDAP `uid` instead of
+  failing with *“Found an existing account for this Email address”*. Shelves
+  and reading state are kept; the old local password keeps working with the
+  new user name (dual login).
 - OPDS / HTTP Basic Auth (`usermanagement.verify_password`) uses the same
   local-first + LDAP fallback logic.
 - Password reset applies to local accounts; the login page shows the
@@ -84,6 +91,9 @@ This build adds:
     (LLDAP rejects passwords on `add`).
   - LDAP connection, permission, duplicate or attribute errors are caught,
     logged and shown on the admin page; they never block local login.
+  - If the local account's e-mail is already used by an LDAP account with a
+    different `uid` (e.g. a user created directly in LLDAP), no duplicate is
+    attempted: the account is reported as existing and skipped.
 - **Manual batch sync**:
   - Creates missing LDAP entries for every real local account that has a local
     password. Existing LDAP accounts are skipped.
@@ -167,13 +177,13 @@ This build adds:
 ## Build
 
 ```bash
-docker build -t calibre-web-custom:v4.0.8-branding5 .
+docker build -t calibre-web-custom:v4.0.8-branding6 .
 ```
 
 Or use the published image (Alibaba Cloud ACR):
 
 ```bash
-docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding5
+docker pull registry.cn-hangzhou.aliyuncs.com/xfang/calibre-web-automated:v4.0.8-branding6
 ```
 
 See [`docker-compose.example.yml`](docker-compose.example.yml) for a sample
@@ -186,7 +196,7 @@ service definition.
 3. Extract the modified files listed above from the new image; re-apply the
    patches/new files in this repository (upstream code may have changed).
 4. Update the `FROM` digest in `Dockerfile`, build with a new tag (e.g.
-   `calibre-web-custom:vX.Y.Z-branding5`) and update compose.
+   `calibre-web-custom:vX.Y.Z-branding6`) and update compose.
 5. Verify: login page/navbar logo, `/admin/branding`, announcement bar
    (login page and pinned after login), local login, LDAP login,
    `/admin/ldap-sync` (settings, batch sync, error isolation).

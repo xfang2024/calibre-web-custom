@@ -2156,6 +2156,61 @@ def handle_login_user(user, remember, message, category):
     return redirect(get_redirect_location(request.form.get('next', None), "web.index"))
 
 
+def _ldap_attr_text(ldap_user_details, attr_name):
+    """Return the first value of an LDAP attribute as text ('' if absent)."""
+    if not isinstance(ldap_user_details, dict):
+        return ''
+    for key, values in ldap_user_details.items():
+        if str(key).lower() != attr_name.lower() or not values:
+            continue
+        value = values[0]
+        if isinstance(value, bytes):
+            return value.decode('utf-8', 'replace')
+        return str(value)
+    return ''
+
+
+def link_legacy_local_account(ldap_username, ldap_user_details):
+    """Link an LDAP login to an existing local account that has the same e-mail.
+
+    Older local accounts were sometimes registered with the e-mail address as
+    the user name. When the same person is later created in LDAP (under a uid
+    such as ``ly2027``) the regular auto-creation path refuses to create a
+    second account with the same e-mail. Instead of failing the login, rename
+    that local account to the LDAP uid so it keeps its shelves/reading state
+    and can be used for both LDAP and local logins.
+    """
+    email = _ldap_attr_text(ldap_user_details, 'mail').strip()
+    if not email:
+        return None
+    target_name = _ldap_attr_text(ldap_user_details, 'uid').strip() or ldap_username
+    if not target_name:
+        return None
+    try:
+        legacy = ub.session.query(ub.User).filter(
+            func.lower(ub.User.email) == email.lower()).first()
+        if legacy is None:
+            return None
+        if (legacy.name or '').lower() == target_name.lower():
+            return legacy
+        conflict = ub.session.query(ub.User).filter(
+            func.lower(ub.User.name) == target_name.lower(),
+            ub.User.id != legacy.id).first()
+        if conflict is not None:
+            log.warning("Cannot link local account '%s' to LDAP user '%s': username already taken",
+                        legacy.name, target_name)
+            return None
+        old_name = legacy.name
+        legacy.name = target_name
+        ub.session.commit()
+        log.info("Linked existing local account '%s' to LDAP user '%s'", old_name, target_name)
+        return legacy
+    except Exception as ex:
+        ub.session.rollback()
+        log.error("Failed to link existing local account to LDAP user '%s': %s", target_name, ex)
+        return None
+
+
 def render_login(username="", password=""):
     # Detect authentication redirect loops
     redirect_count = flask_session.get('_login_redirect_count', 0)
@@ -2308,6 +2363,14 @@ def login_post():
                 try:
                     ldap_user_details = services.ldap.get_object_details(username)
                     if ldap_user_details:
+                        linked_user = link_legacy_local_account(username, ldap_user_details)
+                        if linked_user:
+                            log.info("LDAP login linked to existing local account: '%s'", linked_user.name)
+                            return handle_login_user(
+                                linked_user,
+                                remember_me,
+                                _(u"you are now logged in as: '%(nickname)s'", nickname=linked_user.name),
+                                "success")
                         from . import admin
                         create_result, error_msg = admin.ldap_import_create_user(username, ldap_user_details)
                         if create_result:
